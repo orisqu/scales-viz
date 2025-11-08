@@ -1,0 +1,1958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scale Degree Visualizer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #1a1a1a;
+            color: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chord-header {
+            background: #1a1a1a;
+            border-bottom: 1px solid #333;
+            height: 60px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chord-label {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            height: 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 12px;
+            border-radius: 4px;
+            background: rgba(90, 159, 212, 0.2);
+            border: 1px solid rgba(90, 159, 212, 0.4);
+            transition: opacity 0.3s;
+        }
+
+        .chord-name {
+            font-size: 16px;
+            font-weight: bold;
+            color: #5ad4d4;
+            line-height: 1.2;
+        }
+
+        .chord-function {
+            font-size: 12px;
+            color: #aaa;
+            line-height: 1.2;
+        }
+
+        .controls {
+            padding: 15px;
+            background: #2a2a2a;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+            z-index: 10;
+        }
+
+        .control-group {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex: 0 0 auto;
+        }
+
+        .slider-group {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex: 0 0 auto;
+        }
+
+        input[type="range"] {
+            width: 120px;
+            cursor: pointer;
+        }
+
+        .time-value {
+            min-width: 35px;
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        label {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        select {
+            padding: 8px 12px;
+            background: #3a3a3a;
+            border: 1px solid #4a4a4a;
+            border-radius: 6px;
+            color: #ffffff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        select:focus {
+            outline: none;
+            border-color: #5a9fd4;
+        }
+
+        .play-button {
+            padding: 8px 16px;
+            background: #5a9fd4;
+            border: none;
+            border-radius: 6px;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+            user-select: none;
+        }
+
+        .play-button:hover {
+            background: #4a8fc4;
+        }
+
+        .play-button:active {
+            background: #3a7fb4;
+        }
+
+        .play-button.playing {
+            background: #3a7fb4;
+            box-shadow: 0 0 10px rgba(90, 159, 212, 0.5);
+        }
+
+        .status {
+            font-size: 12px;
+            color: #aaa;
+            margin-left: auto;
+        }
+
+        .status.detecting {
+            color: #5ad45a;
+        }
+
+        #canvas-container {
+            flex: 1;
+            position: relative;
+            background: #0a0a0a;
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        @media (max-width: 600px) {
+            .controls {
+                padding: 10px;
+                gap: 10px;
+            }
+
+            .control-group, .slider-group {
+                gap: 5px;
+            }
+
+            label {
+                font-size: 12px;
+            }
+
+            select {
+                font-size: 12px;
+                padding: 6px 10px;
+            }
+
+            input[type="range"] {
+                width: 80px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <div class="control-group">
+            <button id="play-root-btn" class="play-button">Play Root</button>
+        </div>
+        <div class="control-group">
+            <label for="root-note">Root Note:</label>
+            <select id="root-note">
+                <option value="C">C</option>
+                <option value="C#">C#/Db</option>
+                <option value="D">D</option>
+                <option value="D#">D#/Eb</option>
+                <option value="E">E</option>
+                <option value="F">F</option>
+                <option value="F#">F#/Gb</option>
+                <option value="G">G</option>
+                <option value="G#">G#/Ab</option>
+                <option value="A">A</option>
+                <option value="A#">A#/Bb</option>
+                <option value="B">B</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>Transpose:</label>
+            <button id="transpose-down" class="play-button" style="padding: 8px 12px;">−</button>
+            <span class="time-value" id="transpose-value" style="min-width: 40px; text-align: center;">0</span>
+            <button id="transpose-up" class="play-button" style="padding: 8px 12px;">+</button>
+        </div>
+        <div class="slider-group">
+            <label for="time-window">Window:</label>
+            <input type="range" id="time-window" min="5" max="45" value="15" step="1">
+            <span class="time-value" id="time-value">15s</span>
+        </div>
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="chord-runway-toggle">
+                Chord Runway
+            </label>
+        </div>
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="fixed-octave-toggle">
+                Fixed Octave Mode
+            </label>
+        </div>
+        <div class="status" id="status">Initializing...</div>
+    </div>
+    <div class="chord-header" id="chord-header"></div>
+    <div id="canvas-container">
+        <canvas id="visualization"></canvas>
+    </div>
+
+    <script>
+        class PolyphonicDetector {
+            constructor() {
+                this.audioContext = null;
+                this.analyser = null;
+                this.microphone = null;
+                this.fftSize = 8192; // Larger FFT for better frequency resolution
+                this.frequencyData = null;
+                this.isRunning = false;
+                this.minMagnitude = -60; // dB threshold for peak detection (lowered for better sensitivity)
+                this.peakThreshold = 5; // dB above surrounding bins to be considered a peak (lowered)
+            }
+
+            setAnalyser(analyser, audioContext, microphone) {
+                this.analyser = analyser;
+                this.audioContext = audioContext;
+                this.isRunning = true;
+                
+                // Create separate analyser for FFT with higher resolution
+                this.fftAnalyser = this.audioContext.createAnalyser();
+                this.fftAnalyser.fftSize = this.fftSize;
+                this.fftAnalyser.smoothingTimeConstant = 0.2;
+                
+                // Connect microphone to this analyser
+                if (microphone) {
+                    microphone.connect(this.fftAnalyser);
+                    console.log('Polyphonic detector connected to microphone');
+                }
+                
+                this.frequencyData = new Float32Array(this.fftAnalyser.frequencyBinCount);
+            }
+
+            detectChord() {
+                if (!this.isRunning || !this.fftAnalyser) return [];
+
+                this.fftAnalyser.getFloatFrequencyData(this.frequencyData);
+                
+                const sampleRate = this.audioContext.sampleRate;
+                const peaks = this.findPeaks(this.frequencyData, sampleRate);
+                
+                // Convert peaks to MIDI notes
+                const notes = peaks.map(peak => ({
+                    frequency: peak.frequency,
+                    magnitude: peak.magnitude,
+                    midiNote: this.frequencyToMidi(peak.frequency)
+                }));
+
+                // Debug logging
+                if (notes.length > 0) {
+                    console.log('FFT detected notes:', notes.length, notes.map(n => `${n.frequency.toFixed(1)}Hz`));
+                }
+
+                return notes;
+            }
+
+            findPeaks(frequencyData, sampleRate) {
+                const peaks = [];
+                const binWidth = sampleRate / this.fftSize;
+                const minBin = Math.floor(60 / binWidth); // 60 Hz minimum
+                const maxBin = Math.floor(2000 / binWidth); // 2000 Hz maximum
+
+                // Find local maxima that are above threshold
+                for (let i = minBin + 2; i < maxBin - 2; i++) {
+                    const magnitude = frequencyData[i];
+                    
+                    // Check if this bin is above minimum magnitude
+                    if (magnitude < this.minMagnitude) continue;
+
+                    // Check if it's a local maximum
+                    const isLocalMax =
+                        magnitude > frequencyData[i - 1] &&
+                        magnitude > frequencyData[i - 2] &&
+                        magnitude > frequencyData[i + 1] &&
+                        magnitude > frequencyData[i + 2];
+
+                    if (!isLocalMax) continue;
+
+                    // Check if it's significantly above surrounding bins
+                    const avgSurrounding = (
+                        frequencyData[i - 3] + frequencyData[i - 2] +
+                        frequencyData[i + 2] + frequencyData[i + 3]
+                    ) / 4;
+
+                    if (magnitude - avgSurrounding < this.peakThreshold) continue;
+
+                    // Parabolic interpolation for better frequency accuracy
+                    const alpha = frequencyData[i - 1];
+                    const beta = frequencyData[i];
+                    const gamma = frequencyData[i + 1];
+                    const offset = 0.5 * (alpha - gamma) / (alpha - 2 * beta + gamma);
+                    
+                    const frequency = (i + offset) * binWidth;
+                    
+                    peaks.push({
+                        frequency: frequency,
+                        magnitude: magnitude,
+                        bin: i
+                    });
+                }
+
+                // Sort by magnitude and keep top peaks
+                peaks.sort((a, b) => b.magnitude - a.magnitude);
+                
+                // Filter out harmonics - keep only fundamental frequencies
+                const fundamentals = [];
+                for (const peak of peaks) {
+                    let isHarmonic = false;
+                    for (const fundamental of fundamentals) {
+                        // Check if this peak is a harmonic of an existing fundamental
+                        const ratio = peak.frequency / fundamental.frequency;
+                        if (Math.abs(ratio - Math.round(ratio)) < 0.05 && ratio > 1.5) {
+                            isHarmonic = true;
+                            break;
+                        }
+                    }
+                    if (!isHarmonic) {
+                        fundamentals.push(peak);
+                    }
+                }
+
+                return fundamentals.slice(0, 6); // Return max 6 notes
+            }
+
+            frequencyToMidi(frequency) {
+                return 12 * Math.log2(frequency / 440) + 69;
+            }
+        }
+
+        class PitchDetector {
+            constructor() {
+                this.audioContext = null;
+                this.analyser = null;
+                this.microphone = null;
+                this.bufferLength = 4096; // Larger buffer for better low frequency detection
+                this.buffer = new Float32Array(this.bufferLength);
+                this.isRunning = false;
+                this.currentNote = null;
+                this.noteStartTime = 0;
+                this.minNoteDuration = 150; // Minimum note duration in ms (reduced from 200 for responsiveness)
+                this.pitchStabilityThreshold = 50; // Hz tolerance for same note
+                this.probabilityThreshold = 0.08; // YIN threshold (reduced from 0.1 for better accuracy)
+                this.pitchHistory = []; // Track recent pitches for smoothing
+                this.historySize = 7; // Increased from 5 for more smoothing
+                this.octaveLockStrength = 0; // Tracks how confident we are in the current octave
+                this.maxOctaveLock = 15; // Increased from 10 for stronger octave locking
+            }
+
+            async start(polyphonicDetector) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    this.analyser = this.audioContext.createAnalyser();
+                    this.analyser.fftSize = this.bufferLength;
+                    this.microphone = this.audioContext.createMediaStreamSource(stream);
+                    this.microphone.connect(this.analyser);
+                    this.isRunning = true;
+                    
+                    // Set up polyphonic detector if provided
+                    if (polyphonicDetector) {
+                        polyphonicDetector.setAnalyser(this.analyser, this.audioContext, this.microphone);
+                    }
+                    
+                    return true;
+                } catch (error) {
+                    console.error('Error accessing microphone:', error);
+                    return false;
+                }
+            }
+
+            stop() {
+                if (this.microphone) {
+                    this.microphone.disconnect();
+                }
+                if (this.audioContext) {
+                    this.audioContext.close();
+                }
+                this.isRunning = false;
+            }
+
+            detectPitch() {
+                if (!this.isRunning) return null;
+
+                this.analyser.getFloatTimeDomainData(this.buffer);
+                
+                // Use YIN algorithm for robust pitch detection
+                const result = this.yinPitchDetection(this.buffer, this.audioContext.sampleRate);
+                return result;
+            }
+
+            getStableNote() {
+                const detection = this.detectPitch();
+                if (!detection) {
+                    this.currentNote = null;
+                    this.pitchHistory = [];
+                    return null;
+                }
+
+                const { frequency, confidence } = detection;
+                
+                // Add to pitch history for smoothing
+                this.pitchHistory.push(frequency);
+                if (this.pitchHistory.length > this.historySize) {
+                    this.pitchHistory.shift();
+                }
+                
+                // Calculate median of recent pitches for stability
+                const smoothedFrequency = this.getMedianFrequency();
+                const now = Date.now();
+
+                // Check if this is the same note as before (within tolerance)
+                if (this.currentNote) {
+                    const diff = Math.abs(smoothedFrequency - this.currentNote.frequency);
+                    const percentDiff = diff / this.currentNote.frequency;
+                    
+                    // Consider it the same note if within threshold (as percentage for scale invariance)
+                    if (percentDiff < 0.04) { // 4% tolerance (increased from 3% for less finickiness)
+                        // Same note, update it
+                        this.currentNote.endTime = now;
+                        this.currentNote.frequency = smoothedFrequency; // Update to smoothed frequency
+                        this.octaveLockStrength = Math.min(this.octaveLockStrength + 1, this.maxOctaveLock);
+                        return { ...this.currentNote, isNew: false };
+                    }
+                    
+                    // Check for octave jumps (harmonics causing octave bouncing)
+                    // Use more aggressive octave locking when we're confident
+                    const ratio = smoothedFrequency / this.currentNote.frequency;
+                    const octaveRatios = [0.5, 1.0, 2.0, 4.0, 0.25]; // Multiple octaves
+                    
+                    for (const octaveRatio of octaveRatios) {
+                        if (octaveRatio === 1.0) continue; // Skip same octave (already handled above)
+                        
+                        const tolerance = 0.07; // 7% tolerance for octave detection
+                        if (Math.abs(ratio - octaveRatio) < tolerance) {
+                            // This is likely the same note in a different octave (harmonic)
+                            // Strength of octave lock determines how resistant we are to changes
+                            const lockThreshold = 3; // Need at least this much lock to reject octave jumps
+                            
+                            if (this.octaveLockStrength >= lockThreshold) {
+                                // Strong lock - reject the octave jump, keep current
+                                this.currentNote.endTime = now;
+                                return { ...this.currentNote, isNew: false };
+                            }
+                        }
+                    }
+                    
+                    // If we get here, it's a different note - reset octave lock
+                    this.octaveLockStrength = 0;
+                }
+
+                // New note detected
+                if (!this.currentNote || now - this.noteStartTime > this.minNoteDuration) {
+                    this.currentNote = {
+                        frequency: smoothedFrequency,
+                        startTime: now,
+                        endTime: now,
+                        confidence
+                    };
+                    this.noteStartTime = now;
+                    return { ...this.currentNote, isNew: true };
+                }
+
+                return null;
+            }
+
+            getMedianFrequency() {
+                if (this.pitchHistory.length === 0) return 0;
+                const sorted = [...this.pitchHistory].sort((a, b) => a - b);
+                const mid = Math.floor(sorted.length / 2);
+                return sorted.length % 2 === 0
+                    ? (sorted[mid - 1] + sorted[mid]) / 2
+                    : sorted[mid];
+            }
+
+            yinPitchDetection(buffer, sampleRate) {
+                // Implement the YIN algorithm for robust pitch detection
+                // Reference: "YIN, a fundamental frequency estimator for speech and music" (2002)
+                
+                const bufferSize = buffer.length;
+                const halfBufferSize = Math.floor(bufferSize / 2);
+                
+                // Step 1: Calculate the difference function
+                const yinBuffer = new Float32Array(halfBufferSize);
+                
+                // Calculate squared difference
+                for (let tau = 0; tau < halfBufferSize; tau++) {
+                    let sum = 0;
+                    for (let i = 0; i < halfBufferSize; i++) {
+                        const delta = buffer[i] - buffer[i + tau];
+                        sum += delta * delta;
+                    }
+                    yinBuffer[tau] = sum;
+                }
+                
+                // Step 2: Calculate the cumulative mean normalized difference function
+                yinBuffer[0] = 1;
+                let runningSum = 0;
+                for (let tau = 1; tau < halfBufferSize; tau++) {
+                    runningSum += yinBuffer[tau];
+                    yinBuffer[tau] *= tau / runningSum;
+                }
+                
+                // Step 3: Absolute threshold
+                let tau = -1;
+                for (let t = 2; t < halfBufferSize; t++) {
+                    if (yinBuffer[t] < this.probabilityThreshold) {
+                        // Find the first minimum below threshold
+                        while (t + 1 < halfBufferSize && yinBuffer[t + 1] < yinBuffer[t]) {
+                            t++;
+                        }
+                        tau = t;
+                        break;
+                    }
+                }
+                
+                // No suitable period found
+                if (tau === -1) {
+                    return null;
+                }
+                
+                // Step 4: Parabolic interpolation for better accuracy
+                let betterTau = tau;
+                if (tau > 0 && tau < halfBufferSize - 1) {
+                    const s0 = yinBuffer[tau - 1];
+                    const s1 = yinBuffer[tau];
+                    const s2 = yinBuffer[tau + 1];
+                    betterTau = tau + (s2 - s0) / (2 * (2 * s1 - s2 - s0));
+                }
+                
+                const frequency = sampleRate / betterTau;
+                
+                // Validate frequency is in reasonable range
+                if (frequency < 60 || frequency > 2000) {
+                    return null;
+                }
+                
+                const confidence = 1 - yinBuffer[tau];
+                
+                return { frequency, confidence };
+            }
+        }
+
+        class ChordDetector {
+            constructor() {
+                this.chords = []; // Array of {startTime, endTime, notes, chordName, romanNumeral}
+                this.currentChord = null;
+                this.minChordDuration = 200; // Minimum chord duration in ms (increased for stability)
+                this.chordStabilityThreshold = 500; // ms tolerance for same chord (increased for more stability)
+                this.chordHistory = []; // Track recent chord detections for averaging
+                this.chordHistorySize = 5; // Number of detections to average
+            }
+
+            identifyChord(notes, rootNote) {
+                if (!notes || notes.length < 2) return null;
+
+                // Get unique MIDI notes (eliminate duplicates from octaves)
+                const midiNotes = [...new Set(notes.map(n => Math.round(n.midiNote) % 12))].sort((a, b) => a - b);
+                
+                if (midiNotes.length < 2) return null;
+
+                // Calculate intervals from bass note
+                const bassNote = midiNotes[0];
+                const intervals = midiNotes.map(note => (note - bassNote + 12) % 12).sort((a, b) => a - b);
+                
+                // Identify chord type based on intervals
+                const chordType = this.matchChordType(intervals);
+                
+                // Calculate root of chord and Roman numeral
+                const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                const chordRootNote = noteNames[bassNote];
+                
+                // ALWAYS return something for any 2+ note combination
+                if (!chordType) {
+                    // Create a generic chord name from the intervals
+                    const intervalNames = intervals.slice(1).map(i => {
+                        const names = {0: 'R', 1: 'b2', 2: '2', 3: 'm3', 4: '3', 5: '4', 6: 'b5', 7: '5', 8: 'm6', 9: '6', 10: 'm7', 11: '7'};
+                        return names[i] || i;
+                    });
+                    const fallbackName = `${chordRootNote}(${intervalNames.join(',')})`;
+                    
+                    // Try to give a Roman numeral anyway
+                    const romanNumeral = this.getRomanNumeral(bassNote, rootNote, {name: 'unknown', symbol: ''});
+                    
+                    return {
+                        name: fallbackName,
+                        romanNumeral: romanNumeral || '?',
+                        intervals: intervals,
+                        bassNote: bassNote,
+                        type: 'custom'
+                    };
+                }
+                
+                // Get Roman numeral based on key
+                const romanNumeral = this.getRomanNumeral(bassNote, rootNote, chordType);
+                
+                return {
+                    name: `${chordRootNote}${chordType.symbol}`,
+                    romanNumeral: romanNumeral,
+                    intervals: intervals,
+                    bassNote: bassNote,
+                    type: chordType.name
+                };
+            }
+
+            matchChordType(intervals) {
+                const intervalStr = intervals.join(',');
+                
+                // Comprehensive chord patterns (intervals from bass note)
+                const chordTypes = {
+                    // Triads
+                    '0,4,7': { name: 'major', symbol: '' },
+                    '0,3,7': { name: 'minor', symbol: 'm' },
+                    '0,3,6': { name: 'diminished', symbol: 'dim' },
+                    '0,4,8': { name: 'augmented', symbol: 'aug' },
+                    
+                    // Suspended
+                    '0,5,7': { name: 'sus4', symbol: 'sus4' },
+                    '0,2,7': { name: 'sus2', symbol: 'sus2' },
+                    
+                    // 6th chords
+                    '0,4,7,9': { name: 'major6', symbol: '6' },
+                    '0,3,7,9': { name: 'minor6', symbol: 'm6' },
+                    
+                    // 7th chords
+                    '0,4,7,10': { name: 'dominant7', symbol: '7' },
+                    '0,4,7,11': { name: 'major7', symbol: 'maj7' },
+                    '0,3,7,10': { name: 'minor7', symbol: 'm7' },
+                    '0,3,7,11': { name: 'minorMaj7', symbol: 'mM7' },
+                    '0,3,6,9': { name: 'diminished7', symbol: 'dim7' },
+                    '0,3,6,10': { name: 'halfDiminished', symbol: 'm7♭5' },
+                    '0,4,8,10': { name: 'augmented7', symbol: 'aug7' },
+                    
+                    // 9th chords
+                    '0,4,7,10,14': { name: 'dominant9', symbol: '9' },
+                    '0,4,7,10,2': { name: 'dominant9', symbol: '9' },
+                    '0,4,7,11,14': { name: 'major9', symbol: 'maj9' },
+                    '0,4,7,11,2': { name: 'major9', symbol: 'maj9' },
+                    '0,3,7,10,14': { name: 'minor9', symbol: 'm9' },
+                    '0,3,7,10,2': { name: 'minor9', symbol: 'm9' },
+                    '0,3,7,11,14': { name: 'minorMaj9', symbol: 'mM9' },
+                    '0,3,7,11,2': { name: 'minorMaj9', symbol: 'mM9' },
+                    
+                    // Add9 variations
+                    '0,2,4,7': { name: 'add9', symbol: 'add9' },
+                    '0,4,7,14': { name: 'add9', symbol: 'add9' },
+                    '0,4,7,2': { name: 'add9', symbol: 'add9' },
+                    
+                    // 11th chords
+                    '0,4,7,10,14,17': { name: 'dominant11', symbol: '11' },
+                    '0,4,7,10,2,5': { name: 'dominant11', symbol: '11' },
+                    '0,4,7,11,14,17': { name: 'major11', symbol: 'maj11' },
+                    '0,4,7,11,2,5': { name: 'major11', symbol: 'maj11' },
+                    '0,3,7,10,14,17': { name: 'minor11', symbol: 'm11' },
+                    '0,3,7,10,2,5': { name: 'minor11', symbol: 'm11' },
+                    
+                    // 13th chords
+                    '0,4,7,10,14,21': { name: 'dominant13', symbol: '13' },
+                    '0,4,7,10,2,9': { name: 'dominant13', symbol: '13' },
+                    '0,4,7,11,14,21': { name: 'major13', symbol: 'maj13' },
+                    '0,4,7,11,2,9': { name: 'major13', symbol: 'maj13' },
+                    '0,3,7,10,14,21': { name: 'minor13', symbol: 'm13' },
+                    '0,3,7,10,2,9': { name: 'minor13', symbol: 'm13' },
+                    
+                    // Altered dominants
+                    '0,4,8,10': { name: 'dominant7sharp5', symbol: '7#5' },
+                    '0,4,6,10': { name: 'dominant7flat5', symbol: '7♭5' },
+                    '0,4,7,10,15': { name: 'dominant7sharp9', symbol: '7#9' },
+                    '0,4,7,10,3': { name: 'dominant7sharp9', symbol: '7#9' },
+                    '0,4,7,10,13': { name: 'dominant7flat9', symbol: '7♭9' },
+                    '0,4,7,10,1': { name: 'dominant7flat9', symbol: '7♭9' },
+                    
+                    // Power chord (common in rock)
+                    '0,7': { name: 'power', symbol: '5' },
+                    
+                    // 6/9 chords
+                    '0,4,7,9,14': { name: 'major6add9', symbol: '6/9' },
+                    '0,4,7,9,2': { name: 'major6add9', symbol: '6/9' },
+                    '0,3,7,9,14': { name: 'minor6add9', symbol: 'm6/9' },
+                    '0,3,7,9,2': { name: 'minor6add9', symbol: 'm6/9' },
+                };
+
+                return chordTypes[intervalStr] || null;
+            }
+
+            getRomanNumeral(chordBass, keyRoot, chordType) {
+                const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                const rootIndex = noteNames.indexOf(keyRoot);
+                
+                // Calculate scale degree
+                const scaleDegree = (chordBass - rootIndex + 12) % 12;
+                
+                // Map to Roman numerals (diatonic scale degrees)
+                const romanNumerals = {
+                    0: 'I',    // 1
+                    1: '♭II',  // ♭2
+                    2: 'II',   // 2
+                    3: '♭III', // ♭3
+                    4: 'III',  // 3
+                    5: 'IV',   // 4
+                    6: '♭V',   // ♭5
+                    7: 'V',    // 5
+                    8: '♭VI',  // ♭6
+                    9: 'VI',   // 6
+                    10: '♭VII',// ♭7
+                    11: 'VII'  // 7
+                };
+
+                let numeral = romanNumerals[scaleDegree];
+
+                // Make lowercase for minor chords
+                if (chordType.name.includes('minor') || chordType.name.includes('diminished')) {
+                    numeral = numeral.toLowerCase();
+                }
+
+                // Add chord quality suffix
+                let suffix = '';
+                if (chordType.symbol === '7') suffix = '7';
+                else if (chordType.symbol === 'maj7') suffix = 'M7';
+                else if (chordType.symbol === 'm7') suffix = '7';
+                else if (chordType.symbol === 'dim') suffix = '°';
+                else if (chordType.symbol === 'dim7') suffix = '°7';
+                else if (chordType.symbol === 'm7♭5') suffix = 'ø7';
+                else if (chordType.symbol === 'aug') suffix = '+';
+                else if (chordType.symbol === 'sus4') suffix = 'sus4';
+                else if (chordType.symbol === 'sus2') suffix = 'sus2';
+                else if (chordType.symbol === '6') suffix = '6';
+                else if (chordType.symbol === 'm6') suffix = '6';
+
+                return numeral + suffix;
+            }
+
+            addOrUpdateChord(fftNotes, rootNote) {
+                // fftNotes is array of {frequency, magnitude, midiNote} from FFT detector
+                const now = Date.now();
+                
+                if (!fftNotes || fftNotes.length < 2) {
+                    // No chord detected, clear history
+                    this.chordHistory = [];
+                    
+                    // Keep current chord alive for grace period
+                    if (this.currentChord && (now - this.currentChord.endTime) < this.chordStabilityThreshold) {
+                        this.currentChord.endTime = now;
+                        if (this.chords.length > 0) {
+                            const lastChord = this.chords[this.chords.length - 1];
+                            if (lastChord === this.currentChord) {
+                                lastChord.endTime = now;
+                            }
+                        }
+                    } else {
+                        this.currentChord = null;
+                    }
+                    return;
+                }
+                
+                // Convert FFT notes to format needed for chord identification
+                const notes = fftNotes.map(n => ({
+                    midiNote: n.midiNote,
+                    frequency: n.frequency
+                }));
+                
+                const chord = this.identifyChord(notes, rootNote);
+                
+                if (!chord) {
+                    this.chordHistory = [];
+                    this.currentChord = null;
+                    return;
+                }
+                
+                // Add to history for averaging/debouncing
+                this.chordHistory.push(chord);
+                if (this.chordHistory.length > this.chordHistorySize) {
+                    this.chordHistory.shift();
+                }
+                
+                // Only accept chord if it's been detected consistently
+                if (this.chordHistory.length < 3) {
+                    // Not enough history yet, wait for more samples
+                    return;
+                }
+                
+                // Check if recent detections are consistent
+                const recentChords = this.chordHistory.slice(-3);
+                const allSame = recentChords.every(c =>
+                    c.name === recentChords[0].name &&
+                    c.romanNumeral === recentChords[0].romanNumeral
+                );
+                
+                if (!allSame) {
+                    // Chords are changing, wait for stability
+                    return;
+                }
+                
+                // Use the consistent chord detection (already validated above)
+                console.log('Chord identified:', chord.name, chord.romanNumeral);
+
+                // Check if this is the same chord as current OR recent
+                let foundMatch = false;
+                
+                if (this.currentChord && this.isSameChord(chord, this.currentChord)) {
+                    // Same as current chord - extend it
+                    this.currentChord.endTime = now;
+                    
+                    if (this.chords.length > 0) {
+                        const lastChord = this.chords[this.chords.length - 1];
+                        if (lastChord === this.currentChord) {
+                            lastChord.endTime = now;
+                        }
+                    }
+                    foundMatch = true;
+                } else if (this.chords.length > 0) {
+                    // Check if this matches a very recent chord (within stability threshold)
+                    const lastChord = this.chords[this.chords.length - 1];
+                    const timeSinceLastChord = now - lastChord.endTime;
+                    
+                    if (timeSinceLastChord < this.chordStabilityThreshold && this.isSameChord(chord, lastChord)) {
+                        // This is a continuation of the last chord after a brief gap
+                        lastChord.endTime = now;
+                        this.currentChord = lastChord;
+                        foundMatch = true;
+                    }
+                }
+                
+                if (!foundMatch) {
+                    // New chord
+                    const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                    const noteLabels = fftNotes.map(n => {
+                        const octave = Math.floor(n.midiNote / 12) - 1;
+                        const noteName = noteNames[Math.round(n.midiNote) % 12];
+                        return `${noteName}${octave}`;
+                    });
+                    
+                    this.currentChord = {
+                        startTime: now,
+                        endTime: now,
+                        name: chord.name,
+                        romanNumeral: chord.romanNumeral,
+                        notes: noteLabels,
+                        intervals: chord.intervals
+                    };
+                    this.chords.push(this.currentChord);
+                }
+
+                // Clean old chords
+                const cutoffTime = now - 60000; // Keep 1 minute of chord history
+                this.chords = this.chords.filter(c => c.endTime > cutoffTime);
+            }
+
+            isSameChord(chord1, chord2) {
+                // More permissive comparison - consider chords the same if:
+                // 1. Names match exactly, OR
+                // 2. Intervals are very similar (allow for slight FFT variation)
+                
+                if (chord1.name === chord2.name && chord1.romanNumeral === chord2.romanNumeral) {
+                    return true;
+                }
+                
+                // Compare intervals with tolerance
+                if (!chord1.intervals || !chord2.intervals) return false;
+                if (chord1.intervals.length !== chord2.intervals.length) return false;
+                
+                // Check if all intervals are the same (they should be identical for pitch classes)
+                const intervalsMatch = chord1.intervals.every((interval, i) =>
+                    interval === chord2.intervals[i]
+                );
+                
+                return intervalsMatch;
+            }
+
+            getActiveChords(windowDuration) {
+                const now = Date.now();
+                const cutoffTime = now - windowDuration;
+                return this.chords.filter(c => c.endTime > cutoffTime);
+            }
+        }
+
+        class ScaleDegreeVisualizer {
+            constructor(canvas, chordHeaderElement) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.chordHeader = chordHeaderElement;
+                this.rootNote = 'C';
+                this.windowDuration = 15000; // 15 seconds in ms (default)
+                this.notes = []; // Array of {startTime, endTime, frequency, scaleDegree, octave, noteName, midiNote}
+                this.chordDetector = new ChordDetector();
+                this.startTime = Date.now();
+                
+                // Smooth Y-axis tracking with distance-based LERP
+                this.targetCenterMidi = 60; // C4 as default
+                this.currentCenterMidi = 60; // Current interpolated center
+                this.minNoteDurationForCenter = 100; // ms - ignore brief accent notes
+                this.lastCenterUpdateTime = Date.now();
+                
+                // Chord runway toggle
+                this.showChordRunway = false; // Start with chord runway off
+                
+                // Transpose offset in semitones
+                this.transposeOffset = 0;
+                
+                // Fixed octave mode
+                this.fixedOctaveMode = false;
+                
+                // Cursor tracking for non-quantized frequency display
+                this.cursorFrequency = null; // Current raw frequency
+                this.cursorHistory = []; // History of cursor positions for trail
+                this.maxCursorHistory = 50; // Keep last 50 positions
+                
+                // Rainbow colors for scale degrees (ROYGBIV)
+                this.rainbowColors = {
+                    '1': '#FF0000',    // Red
+                    'm2': '#FF4500',   // Red-Orange
+                    '2': '#FF8C00',    // Orange
+                    'm3': '#FFD700',   // Yellow-Orange
+                    '3': '#FFFF00',    // Yellow
+                    '4': '#00FF00',    // Green
+                    'b5': '#00CED1',   // Cyan (between green and blue)
+                    '5': '#0000FF',    // Blue
+                    'm6': '#4B0082',   // Indigo
+                    '6': '#8B00FF',    // Violet
+                    'm7': '#FF1493',   // Pink-Violet
+                    '7': '#FF69B4'     // Light pink
+                };
+                
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+            }
+
+            resize() {
+                const container = this.canvas.parentElement;
+                this.canvas.width = container.clientWidth;
+                this.canvas.height = container.clientHeight;
+            }
+
+            setRootNote(note) {
+                this.rootNote = note;
+                this.notes = []; // Clear notes when root changes
+                this.chordDetector.chords = []; // Clear chord history
+            }
+
+            setWindowDuration(duration) {
+                this.windowDuration = duration;
+            }
+
+            addOrUpdateNote(noteData) {
+                if (!noteData) return;
+
+                const { frequency, startTime, endTime, isNew } = noteData;
+                const rawMidiNote = this.frequencyToMidi(frequency);
+                // Quantize to nearest semitone for visual stability
+                const quantizedMidiNote = Math.round(rawMidiNote);
+                // Apply transpose offset when calculating display values
+                let transposedMidiNote = quantizedMidiNote + this.transposeOffset;
+                
+                // In fixed octave mode, collapse to pitch class (merge octaves)
+                if (this.fixedOctaveMode) {
+                    const pitchClass = transposedMidiNote % 12;
+                    // Use middle octave (C4 = 60) as reference
+                    transposedMidiNote = 60 + pitchClass;
+                }
+                
+                const { scaleDegree, octave } = this.getScaleDegree(transposedMidiNote);
+                const noteName = this.midiToNoteName(transposedMidiNote);
+                
+                if (isNew) {
+                    // Check for retroactive note merging
+                    // If the last note was the same scale degree and ended very recently, merge them
+                    const mergeThreshold = 200; // ms - merge if gap is less than this
+                    
+                    if (this.notes.length > 0) {
+                        const lastNote = this.notes[this.notes.length - 1];
+                        const gap = startTime - lastNote.endTime;
+                        
+                        // Same scale degree and small gap? Merge!
+                        // But check we haven't moved a full semitone (for slides)
+                        if (lastNote.scaleDegree === scaleDegree &&
+                            gap > 0 && gap < mergeThreshold) {
+                            
+                            // Check if this is actually the same quantized note or a slide
+                            const lastMidi = Math.round(this.frequencyToMidi(lastNote.frequency));
+                            const newMidi = Math.round(rawMidiNote);
+                            
+                            // If quantized MIDI notes are the same, definitely merge
+                            // If different, this is a slide - create new note
+                            if (lastMidi === newMidi) {
+                                // Extend the last note instead of creating a new one
+                                lastNote.endTime = endTime;
+                                lastNote.frequency = frequency; // Update to new frequency
+                                return;
+                            }
+                        }
+                    }
+                    
+                    // Add new note
+                    this.notes.push({
+                        startTime,
+                        endTime,
+                        frequency,
+                        scaleDegree,
+                        octave,
+                        noteName,
+                        midiNote: transposedMidiNote, // Store transposed version for display
+                        fadeStartTime: null // Will be set when note stops being updated
+                    });
+                } else {
+                    // Update last note's end time
+                    if (this.notes.length > 0) {
+                        const lastNote = this.notes[this.notes.length - 1];
+                        if (Math.abs(lastNote.frequency - frequency) < 30) {
+                            lastNote.endTime = endTime;
+                            lastNote.fadeStartTime = null; // Reset while still being updated
+                        }
+                    }
+                }
+                
+                // Set fadeStartTime for notes that stopped being updated and remove old notes
+                const now = Date.now();
+                this.notes.forEach(note => {
+                    if (note.fadeStartTime === null && (now - note.endTime) > 50) {
+                        // Note hasn't been updated in 50ms, start fade from now
+                        note.fadeStartTime = now;
+                    }
+                });
+
+                // Remove notes older than window duration
+                const cutoffTime = now - this.windowDuration;
+                this.notes = this.notes.filter(note => note.endTime > cutoffTime);
+            }
+
+            updateChordDetection(fftNotes) {
+                // Apply transpose to FFT notes before chord detection
+                const transposedFFTNotes = fftNotes ? fftNotes.map(note => ({
+                    ...note,
+                    midiNote: note.midiNote + this.transposeOffset
+                })) : null;
+                
+                // Update chord detection with transposed notes
+                this.chordDetector.addOrUpdateChord(transposedFFTNotes, this.rootNote);
+            }
+            
+            setTranspose(semitones) {
+                this.transposeOffset = semitones;
+                // Clear notes when transpose changes to avoid confusion
+                this.notes = [];
+                this.chordDetector.chords = [];
+                this.chordDetector.currentChord = null;
+            }
+
+            updateCenterNote() {
+                // Skip center tracking in fixed octave mode
+                if (this.fixedOctaveMode) {
+                    // Set to middle C (60) for fixed 2-octave view
+                    this.targetCenterMidi = 60;
+                    this.currentCenterMidi = 60;
+                    return;
+                }
+                
+                // Find the most recent substantial note (duration >= 100ms)
+                const now = Date.now();
+                const recentNotes = this.notes.filter(note => {
+                    const duration = note.endTime - note.startTime;
+                    const age = now - note.endTime;
+                    return duration >= this.minNoteDurationForCenter && age < 1000; // Last second
+                });
+
+                if (recentNotes.length > 0) {
+                    // Use the most recent substantial note as target
+                    const latestNote = recentNotes[recentNotes.length - 1];
+                    this.targetCenterMidi = latestNote.midiNote;
+                }
+            }
+
+            smoothInterpolateCenterMidi() {
+                // Distance-based LERP: faster when far away, slower when close
+                const diff = this.targetCenterMidi - this.currentCenterMidi;
+                const distance = Math.abs(diff);
+                
+                // Calculate lerp factor based on distance (extremely slow)
+                // Close: extremely slow (0.01), Far: slow (0.08)
+                const minLerp = 0.01;
+                const maxLerp = 0.08;
+                const lerpFactor = minLerp + (maxLerp - minLerp) * Math.min(distance / 12, 1);
+                
+                // Apply LERP
+                this.currentCenterMidi += diff * lerpFactor;
+            }
+
+            frequencyToMidi(frequency) {
+                return 12 * Math.log2(frequency / 440) + 69;
+            }
+
+            midiToNoteName(midi) {
+                const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                const octave = Math.floor(midi / 12) - 1;
+                const note = noteNames[Math.round(midi) % 12];
+                return `${note}${octave}`;
+            }
+
+            getScaleDegree(midiNote) {
+                const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                const rootIndex = noteNames.indexOf(this.rootNote);
+                
+                const roundedMidi = Math.round(midiNote);
+                const octave = Math.floor(roundedMidi / 12) - 1;
+                const noteIndex = roundedMidi % 12;
+                
+                // Calculate semitones from root
+                let semitonesFromRoot = (noteIndex - rootIndex + 12) % 12;
+                
+                // Map semitones to scale degree names
+                const degreeMap = {
+                    0: '1',
+                    1: 'm2',
+                    2: '2',
+                    3: 'm3',
+                    4: '3',
+                    5: '4',
+                    6: 'b5',
+                    7: '5',
+                    8: 'm6',
+                    9: '6',
+                    10: 'm7',
+                    11: '7'
+                };
+                
+                return {
+                    scaleDegree: degreeMap[semitonesFromRoot],
+                    octave,
+                    semitones: semitonesFromRoot
+                };
+            }
+
+            draw() {
+                const width = this.canvas.width;
+                const height = this.canvas.height;
+                
+                // Clear canvas
+                this.ctx.fillStyle = '#0a0a0a';
+                this.ctx.fillRect(0, 0, width, height);
+                
+                const now = Date.now();
+                const timeRange = this.windowDuration;
+
+                // Draw chords in header
+                this.drawChords(now, timeRange);
+                
+                // Update center note tracking and smooth interpolation
+                this.updateCenterNote();
+                this.smoothInterpolateCenterMidi();
+                
+                // Calculate root MIDI note for C4 (middle C)
+                const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                const rootIndex = noteNames.indexOf(this.rootNote);
+                const rootMidiC4 = 60 + rootIndex; // C4 is MIDI 60
+                
+                // Range depends on fixed octave mode
+                let totalSemitones, centerSemitone, minSemitone, maxSemitone;
+                
+                if (this.fixedOctaveMode) {
+                    // Fixed 1 octave range (12 semitones) + buffer (16 total for padding)
+                    totalSemitones = 16;
+                    centerSemitone = 0; // Center on root
+                    minSemitone = -2; // 2 semitones below root for buffer
+                    maxSemitone = 14; // Full octave + 2 semitones above for buffer
+                } else {
+                    // Dynamic 1.5 octave range (18 semitones) centered on current note
+                    totalSemitones = 18;
+                    centerSemitone = this.currentCenterMidi - rootMidiC4;
+                    minSemitone = centerSemitone - 9; // 9 semitones below center
+                    maxSemitone = centerSemitone + 9; // 9 semitones above center
+                }
+                
+                const semitoneHeight = height / totalSemitones;
+                
+                // Draw horizontal grid lines
+                this.ctx.lineWidth = 1;
+                const degreeNames = ['1', 'm2', '2', 'm3', '3', '4', 'b5', '5', 'm6', '6', 'm7', '7'];
+                
+                // Draw grid lines for each semitone in the visible range
+                for (let semitone = Math.floor(minSemitone); semitone <= Math.ceil(maxSemitone); semitone++) {
+                    const displayPosition = semitone - minSemitone;
+                    const y = height - (displayPosition * semitoneHeight);
+                    
+                    // Get scale degree for this semitone
+                    const degreeIndex = ((semitone % 12) + 12) % 12;
+                    
+                    // Highlight root notes in burgundy with bolder line
+                    if (degreeIndex === 0) {
+                        this.ctx.strokeStyle = '#A04040'; // Brighter burgundy for root
+                        this.ctx.lineWidth = 3; // Much bolder
+                    } else {
+                        this.ctx.strokeStyle = '#222';
+                        this.ctx.lineWidth = 1;
+                    }
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, y);
+                    this.ctx.lineTo(width, y);
+                    this.ctx.stroke();
+                }
+                
+                // Draw scale degree labels on LEFT side with rainbow colors (centered)
+                this.ctx.font = 'bold 16px monospace';
+                this.ctx.textBaseline = 'middle'; // Center text vertically
+                for (let semitone = Math.floor(minSemitone); semitone <= Math.ceil(maxSemitone); semitone++) {
+                    const displayPosition = semitone - minSemitone;
+                    const y = height - (displayPosition * semitoneHeight);
+                    
+                    // Get scale degree for this semitone
+                    const degreeIndex = ((semitone % 12) + 12) % 12;
+                    const degreeName = degreeNames[degreeIndex];
+                    
+                    // Use rainbow colors
+                    this.ctx.fillStyle = this.rainbowColors[degreeName] || '#666';
+                    this.ctx.fillText(degreeName, 8, y);
+                }
+                
+                // Draw scale degree labels on RIGHT side with rainbow colors (centered)
+                this.ctx.textAlign = 'right';
+                this.ctx.font = 'bold 16px monospace';
+                for (let semitone = Math.floor(minSemitone); semitone <= Math.ceil(maxSemitone); semitone++) {
+                    const displayPosition = semitone - minSemitone;
+                    const y = height - (displayPosition * semitoneHeight);
+                    
+                    // Get scale degree for this semitone
+                    const degreeIndex = ((semitone % 12) + 12) % 12;
+                    const degreeName = degreeNames[degreeIndex];
+                    
+                    // Use rainbow colors
+                    this.ctx.fillStyle = this.rainbowColors[degreeName] || '#666';
+                    this.ctx.fillText(degreeName, width - 8, y);
+                }
+                this.ctx.textAlign = 'left'; // Reset text alignment
+                this.ctx.textBaseline = 'alphabetic'; // Reset text baseline
+                
+                // Draw time grid (vertical lines) - removed time labels for cleaner look
+                this.ctx.strokeStyle = '#1a1a1a';
+                const timeStep = this.windowDuration <= 15000 ? 5 : 10; // 5s or 10s intervals
+                for (let t = 0; t <= this.windowDuration / 1000; t += timeStep) {
+                    const x = width - (t * 1000 / this.windowDuration) * width;
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x, 0);
+                    this.ctx.lineTo(x, height);
+                    this.ctx.stroke();
+                }
+                
+                // Draw rainbow runway highlights for all recent notes with fade
+                // Use debounced notes from the notes array for stable highlighting
+                const fadeInTime = 150; // ms to fade in
+                const fadeOutTime = 1000; // ms to fade out (very long)
+                
+                this.notes.forEach(note => {
+                    let fadeAlpha = 0;
+                    
+                    if (note.fadeStartTime === null) {
+                        // Note is still being actively played - full brightness
+                        fadeAlpha = 1;
+                    } else {
+                        // Note has stopped - use stable fade time
+                        const timeSinceFadeStart = now - note.fadeStartTime;
+                        
+                        if (timeSinceFadeStart < fadeOutTime) {
+                            // Fade out over long period
+                            fadeAlpha = 1 - (timeSinceFadeStart / fadeOutTime);
+                        }
+                    }
+                    
+                    // Only draw if there's visible alpha
+                    if (fadeAlpha > 0) {
+                        // Get rainbow color for this scale degree
+                        const rainbowColor = this.rainbowColors[note.scaleDegree] || '#5A9FD4';
+                        const r = parseInt(rainbowColor.slice(1, 3), 16);
+                        const g = parseInt(rainbowColor.slice(3, 5), 16);
+                        const b = parseInt(rainbowColor.slice(5, 7), 16);
+                        
+                        if (this.fixedOctaveMode) {
+                            // In fixed octave mode, single highlight (octaves already merged)
+                            const semitonesFromRootC4 = note.midiNote - rootMidiC4;
+                            const displayPosition = semitonesFromRootC4 - minSemitone;
+                            const y = height - (displayPosition * semitoneHeight);
+                            
+                            this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fadeAlpha * 0.15})`;
+                            this.ctx.fillRect(0, y - semitoneHeight/2, width, semitoneHeight);
+                        } else {
+                            // Normal mode: single highlight
+                            const semitonesFromRootC4 = note.midiNote - rootMidiC4;
+                            const displayPosition = semitonesFromRootC4 - minSemitone;
+                            const y = height - (displayPosition * semitoneHeight);
+                            
+                            // Draw horizontal strip with rainbow color and fade
+                            this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fadeAlpha * 0.15})`;
+                            this.ctx.fillRect(0, y - semitoneHeight/2, width, semitoneHeight);
+                        }
+                    }
+                });
+                
+                // Draw rainbow runway highlights for chord notes with fade (if enabled)
+                if (this.showChordRunway && this.chordDetector.currentChord) {
+                    const chord = this.chordDetector.currentChord;
+                    const chordAge = now - chord.endTime;
+                    
+                    // Fade in over 150ms, fade out over 250ms
+                    let chordFadeAlpha = 0;
+                    if (chordAge < 150) {
+                        // Currently playing - fade in
+                        chordFadeAlpha = Math.min(chordAge / 150, 1);
+                    } else if (chordAge < 400) {
+                        // Just finished - fade out
+                        chordFadeAlpha = 1 - ((chordAge - 150) / 250);
+                    }
+                    
+                    if (chordFadeAlpha > 0) {
+                        // Get unique MIDI notes from chord intervals
+                        const chordMidiNotes = chord.intervals.map(interval => {
+                            const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                            const rootIndex = noteNames.indexOf(this.rootNote);
+                            return (rootIndex + interval) % 12;
+                        });
+                        
+                        // Get scale degrees for chord notes
+                        const degreeMap = {
+                            0: '1', 1: 'm2', 2: '2', 3: 'm3', 4: '3', 5: '4',
+                            6: 'b5', 7: '5', 8: 'm6', 9: '6', 10: 'm7', 11: '7'
+                        };
+                        
+                        // Draw highlights for each chord note with rainbow colors
+                        chordMidiNotes.forEach(midiNote => {
+                            const scaleDegree = degreeMap[midiNote];
+                            const rainbowColor = this.rainbowColors[scaleDegree] || '#5A9FD4';
+                            const r = parseInt(rainbowColor.slice(1, 3), 16);
+                            const g = parseInt(rainbowColor.slice(3, 5), 16);
+                            const b = parseInt(rainbowColor.slice(5, 7), 16);
+                            
+                            // Draw in all visible octaves
+                            for (let octaveOffset = -2; octaveOffset <= 2; octaveOffset++) {
+                                const fullMidiNote = midiNote + (octaveOffset * 12) + rootMidiC4;
+                                const semitonesFromRootC4 = fullMidiNote - rootMidiC4;
+                                const displayPosition = semitonesFromRootC4 - minSemitone;
+                                const y = height - (displayPosition * semitoneHeight);
+                                
+                                // Only draw if in visible range
+                                if (y >= 0 && y <= height) {
+                                    this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${chordFadeAlpha * 0.08})`;
+                                    this.ctx.fillRect(0, y - semitoneHeight/2, width, semitoneHeight);
+                                }
+                            }
+                        });
+                    }
+                }
+                
+                // Determine which notes should show labels (only leftmost/oldest per scale degree within 1.5s)
+                const labelGapThreshold = 1500; // 1.5 seconds
+                const notesToLabel = new Set();
+                
+                // Group notes by scale degree and find leftmost within gap threshold
+                const notesByDegree = {};
+                this.notes.forEach((note, index) => {
+                    if (!notesByDegree[note.scaleDegree]) {
+                        notesByDegree[note.scaleDegree] = [];
+                    }
+                    notesByDegree[note.scaleDegree].push({ note, index });
+                });
+                
+                // For each scale degree, mark leftmost/oldest notes (considering gaps)
+                Object.values(notesByDegree).forEach(degreeNotes => {
+                    // Sort by end time (oldest first)
+                    degreeNotes.sort((a, b) => a.note.endTime - b.note.endTime);
+                    
+                    // Always label the oldest note
+                    if (degreeNotes.length > 0) {
+                        notesToLabel.add(degreeNotes[0].index);
+                    }
+                    
+                    // Check for gaps > 1.5s and label those too
+                    for (let i = 1; i < degreeNotes.length; i++) {
+                        const timeSincePrevious = degreeNotes[i].note.startTime - degreeNotes[i - 1].note.endTime;
+                        if (timeSincePrevious > labelGapThreshold) {
+                            notesToLabel.add(degreeNotes[i].index);
+                        }
+                    }
+                });
+                
+                // Draw notes as sustained bars
+                this.notes.forEach((note, index) => {
+                    const noteAge = now - note.endTime;
+                    const noteDuration = note.endTime - note.startTime;
+                    
+                    const xEnd = width - (noteAge / timeRange) * width;
+                    const xStart = width - ((noteAge + noteDuration) / timeRange) * width;
+                    
+                    // Calculate Y position based on centered semitone range
+                    const semitonesFromRootC4 = note.midiNote - rootMidiC4;
+                    const displayPosition = semitonesFromRootC4 - minSemitone;
+                    const y = height - (displayPosition * semitoneHeight);
+                    
+                    // Skip if outside visible range
+                    if (y < -10 || y > height + 10) return;
+                    
+                    // Fade out older notes
+                    const alpha = 1 - (noteAge / timeRange) * 0.7;
+                    
+                    // Get rainbow color for this note
+                    const rainbowColor = this.rainbowColors[note.scaleDegree] || '#5A9FD4';
+                    const r = parseInt(rainbowColor.slice(1, 3), 16);
+                    const g = parseInt(rainbowColor.slice(3, 5), 16);
+                    const b = parseInt(rainbowColor.slice(5, 7), 16);
+                    
+                    if (this.fixedOctaveMode) {
+                        // In fixed octave mode, draw all octave instances equally (no ghosting)
+                        const pitchClass = Math.round(note.midiNote) % 12;
+                        
+                        // Draw this pitch class in all visible octaves with equal brightness
+                        for (let octave = -1; octave <= 1; octave++) {
+                            const octaveMidiNote = 60 + pitchClass + (octave * 12);
+                            const octaveSemitonesFromRoot = octaveMidiNote - rootMidiC4;
+                            const octaveDisplayPosition = octaveSemitonesFromRoot - minSemitone;
+                            const octaveY = height - (octaveDisplayPosition * semitoneHeight);
+                            
+                            // Only draw if in visible range
+                            if (octaveY >= -10 && octaveY <= height + 10) {
+                                const barWidth = Math.max(xEnd - xStart, 20);
+                                const barHeight = semitoneHeight * 0.7;
+                                this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.6})`;
+                                this.ctx.fillRect(xStart, octaveY - barHeight/2, barWidth, barHeight);
+                                
+                                // Draw outline
+                                this.ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                                this.ctx.lineWidth = 1.5;
+                                this.ctx.strokeRect(xStart, octaveY - barHeight/2, barWidth, barHeight);
+                                
+                                // Draw scale degree text (only if this note should be labeled)
+                                if (notesToLabel.has(index)) {
+                                    this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                                    this.ctx.font = 'bold 16px monospace';
+                                    // Right-justify: single chars closer, double chars farther
+                                    const labelOffset = note.scaleDegree.length === 1 ? -22 : -32;
+                                    this.ctx.fillText(note.scaleDegree, xStart + labelOffset, octaveY + 6);
+                                }
+                            }
+                        }
+                    } else {
+                        // Normal mode: main note + ghosted octave markers
+                        // Draw ghosted octave markers for this note (50% opacity)
+                        const noteInOctave = Math.round(note.midiNote) % 12;
+                        for (let octaveOffset = -3; octaveOffset <= 3; octaveOffset++) {
+                            if (octaveOffset === 0) continue; // Skip the main note itself
+                            
+                            const ghostMidiNote = noteInOctave + (octaveOffset * 12) + Math.floor(note.midiNote / 12) * 12;
+                            const ghostSemitonesFromRootC4 = ghostMidiNote - rootMidiC4;
+                            const ghostDisplayPosition = ghostSemitonesFromRootC4 - minSemitone;
+                            const ghostY = height - (ghostDisplayPosition * semitoneHeight);
+                            
+                            // Only draw if in visible range
+                            if (ghostY >= -10 && ghostY <= height + 10) {
+                                const barWidth = Math.max(xEnd - xStart, 20); // Minimum width 20px
+                                const ghostBarHeight = semitoneHeight * 0.7; // Take up 70% of lane
+                                this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.25})`;
+                                this.ctx.fillRect(xStart, ghostY - ghostBarHeight/2, barWidth, ghostBarHeight);
+                            }
+                        }
+                        
+                        // Draw main note as a horizontal bar with rainbow color
+                        const barWidth = Math.max(xEnd - xStart, 20); // Minimum width 20px
+                        const barHeight = semitoneHeight * 0.7; // Take up 70% of the lane height
+                        this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.6})`;
+                        this.ctx.fillRect(xStart, y - barHeight/2, barWidth, barHeight);
+                        
+                        // Draw outline
+                        this.ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                        this.ctx.lineWidth = 1.5;
+                        this.ctx.strokeRect(xStart, y - barHeight/2, barWidth, barHeight);
+                        
+                        // Draw scale degree text at the START of the note (left side) with rainbow color
+                        // Only if this note should be labeled
+                        if (notesToLabel.has(index)) {
+                            this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                            this.ctx.font = 'bold 16px monospace';
+                            // Right-justify: single chars closer, double chars farther
+                            const labelOffset = note.scaleDegree.length === 1 ? -22 : -32;
+                            this.ctx.fillText(note.scaleDegree, xStart + labelOffset, y + 6);
+                        }
+                    }
+                    
+                    // Connect to next note if close in time
+                    if (index < this.notes.length - 1) {
+                        const nextNote = this.notes[index + 1];
+                        const gap = nextNote.startTime - note.endTime;
+                        if (gap < 300) { // Connect if gap is less than 300ms
+                            const nextNoteAge = now - nextNote.endTime;
+                            const nextNoteDuration = nextNote.endTime - nextNote.startTime;
+                            const nextXStart = width - ((nextNoteAge + nextNoteDuration) / timeRange) * width;
+                            
+                            const nextSemitonesFromRoot = nextNote.midiNote - rootMidiC4;
+                            const nextDisplayPosition = nextSemitonesFromRoot - minSemitone;
+                            const nextY = height - (nextDisplayPosition * semitoneHeight);
+                            
+                            this.ctx.strokeStyle = `rgba(90, 159, 212, ${alpha * 0.3})`;
+                            this.ctx.lineWidth = 1;
+                            this.ctx.beginPath();
+                            this.ctx.moveTo(xEnd, y);
+                            this.ctx.lineTo(nextXStart, nextY);
+                            this.ctx.stroke();
+                        }
+                    }
+                });
+                
+                // Draw "now" line
+                this.ctx.strokeStyle = '#5a9fd4';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.moveTo(width - 1, 0);
+                this.ctx.lineTo(width - 1, height);
+                this.ctx.stroke();
+                
+                // Draw cursor trail and arrow ON TOP of everything else
+                // Draw cursor trail (more visible now)
+                if (this.cursorHistory.length > 1) {
+                    this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    this.ctx.lineWidth = 2;
+                    
+                    // In Fixed Octave Mode, draw trail at 3 positions for seamless wrap-around
+                    const octaveOffsets = this.fixedOctaveMode ? [-12, 0, 12] : [0];
+                    
+                    octaveOffsets.forEach(octaveOffset => {
+                        this.ctx.beginPath();
+                        
+                        for (let i = 0; i < this.cursorHistory.length; i++) {
+                            const historyItem = this.cursorHistory[i];
+                            const age = now - historyItem.time;
+                            const x = width - (age / timeRange) * width;
+                            
+                            // Calculate Y position from raw MIDI (not quantized)
+                            const rawMidi = this.frequencyToMidi(historyItem.frequency);
+                            const transposedMidi = rawMidi + this.transposeOffset;
+                            
+                            // In Fixed Octave Mode, map to the displayed octave while preserving fine pitch
+                            let semitonesFromRoot;
+                            if (this.fixedOctaveMode) {
+                                // Get the pitch class (0-11) and the fine offset within the semitone
+                                const pitchClass = transposedMidi % 12;
+                                const fineOffset = transposedMidi - Math.floor(transposedMidi);
+                                // Map to the visible octave plus the wrap-around offset
+                                semitonesFromRoot = pitchClass + fineOffset + octaveOffset;
+                            } else {
+                                semitonesFromRoot = transposedMidi - rootMidiC4;
+                            }
+                            const displayPosition = semitonesFromRoot - minSemitone;
+                            const y = height - (displayPosition * semitoneHeight);
+                            
+                            if (i === 0) {
+                                this.ctx.moveTo(x, y);
+                            } else {
+                                this.ctx.lineTo(x, y);
+                            }
+                        }
+                        
+                        this.ctx.stroke();
+                    });
+                }
+                
+                // Draw cursor arrow at current raw frequency position (more visible now)
+                if (this.cursorFrequency) {
+                    const rawMidi = this.frequencyToMidi(this.cursorFrequency);
+                    const transposedMidi = rawMidi + this.transposeOffset;
+                    
+                    // In Fixed Octave Mode, draw arrows at 3 positions for seamless wrap-around
+                    const octaveOffsets = this.fixedOctaveMode ? [-12, 0, 12] : [0];
+                    
+                    octaveOffsets.forEach(octaveOffset => {
+                        // In Fixed Octave Mode, map to the displayed octave while preserving fine pitch
+                        let semitonesFromRoot;
+                        if (this.fixedOctaveMode) {
+                            // Get the pitch class (0-11) and the fine offset within the semitone
+                            const pitchClass = transposedMidi % 12;
+                            const fineOffset = transposedMidi - Math.floor(transposedMidi);
+                            // Map to the visible octave plus the wrap-around offset
+                            semitonesFromRoot = pitchClass + fineOffset + octaveOffset;
+                        } else {
+                            semitonesFromRoot = transposedMidi - rootMidiC4;
+                        }
+                        const displayPosition = semitonesFromRoot - minSemitone;
+                        const cursorY = height - (displayPosition * semitoneHeight);
+                        
+                        // In Fixed Octave Mode, always draw (for wrap-around)
+                        // In normal mode, only draw if in visible range
+                        const shouldDraw = this.fixedOctaveMode || (cursorY >= 0 && cursorY <= height);
+                        
+                        if (shouldDraw) {
+                            // Draw arrow pointing at the frequency
+                            const arrowX = width - 5;
+                            const arrowSize = 10;
+                            
+                            this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                            this.ctx.beginPath();
+                            this.ctx.moveTo(arrowX, cursorY);
+                            this.ctx.lineTo(arrowX - arrowSize, cursorY - arrowSize/2);
+                            this.ctx.lineTo(arrowX - arrowSize, cursorY + arrowSize/2);
+                            this.ctx.closePath();
+                            this.ctx.fill();
+                        }
+                    });
+                    
+                    // Add to history (only once, not per octave)
+                    this.cursorHistory.push({
+                        frequency: this.cursorFrequency,
+                        time: now
+                    });
+                    
+                    // Trim history
+                    if (this.cursorHistory.length > this.maxCursorHistory) {
+                        this.cursorHistory.shift();
+                    }
+                } else {
+                    // Clear history when no frequency detected
+                    this.cursorHistory = [];
+                }
+                
+                requestAnimationFrame(() => this.draw());
+            }
+
+            drawChords(now, timeRange) {
+                // Clear chord header
+                this.chordHeader.innerHTML = '';
+                
+                const chords = this.chordDetector.getActiveChords(this.windowDuration);
+                
+                if (chords.length > 0) {
+                    console.log(`Drawing ${chords.length} chords`);
+                }
+                
+                // Use canvas width to sync with runway
+                const width = this.canvas.width;
+                
+                chords.forEach((chord, index) => {
+                    const chordAge = now - chord.endTime;
+                    const chordDuration = chord.endTime - chord.startTime;
+                    
+                    // Skip if chord hasn't lasted minimum duration
+                    if (chordDuration < this.chordDetector.minChordDuration) return;
+                    
+                    // Calculate position (right to left, like notes) - synchronized with runway
+                    const xEnd = width - (chordAge / timeRange) * width;
+                    const xStart = width - ((chordAge + chordDuration) / timeRange) * width;
+                    const barWidth = Math.max(xEnd - xStart, 2);
+                    
+                    // Skip if outside visible range
+                    if (xEnd < 0 || xStart > width) return;
+                    
+                    // Fade out older chords
+                    const alpha = 1 - (chordAge / timeRange) * 0.5;
+                    
+                    // Create chord label element
+                    const label = document.createElement('div');
+                    label.className = 'chord-label';
+                    label.style.left = `${Math.max(0, xStart)}px`;
+                    label.style.width = `${barWidth}px`;
+                    label.style.opacity = alpha;
+                    
+                    const nameSpan = document.createElement('div');
+                    nameSpan.className = 'chord-name';
+                    nameSpan.textContent = chord.name;
+                    
+                    const functionSpan = document.createElement('div');
+                    functionSpan.className = 'chord-function';
+                    functionSpan.textContent = chord.romanNumeral;
+                    
+                    label.appendChild(nameSpan);
+                    label.appendChild(functionSpan);
+                    this.chordHeader.appendChild(label);
+                    
+                    console.log(`Created chord element ${index}: ${chord.name} at x=${xStart.toFixed(0)}, width=${barWidth.toFixed(0)}`);
+                });
+            }
+        }
+
+        // Audio synthesis for play button
+        class RootNoteSynthesizer {
+            constructor() {
+                this.audioContext = null;
+                this.oscillators = [];
+                this.gainNode = null;
+                this.isPlaying = false;
+                this.stopTimeout = null;
+            }
+
+            init() {
+                if (!this.audioContext) {
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            midiToFrequency(midiNote) {
+                return 440 * Math.pow(2, (midiNote - 69) / 12);
+            }
+
+            getRootMidiNote(rootNote, octave) {
+                const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                const noteIndex = noteNames.indexOf(rootNote);
+                return 12 * (octave + 1) + noteIndex;
+            }
+
+            play(rootNote) {
+                this.init();
+                
+                if (this.isPlaying) {
+                    return;
+                }
+
+                this.isPlaying = true;
+
+                // Create gain node for volume control
+                this.gainNode = this.audioContext.createGain();
+                this.gainNode.connect(this.audioContext.destination);
+                this.gainNode.gain.value = 0.15; // Reduced volume for three oscillators
+
+                // Create oscillators for octaves 2, 3, and 4
+                const octaves = [2, 3, 4];
+                this.oscillators = octaves.map(octave => {
+                    const midiNote = this.getRootMidiNote(rootNote, octave);
+                    const frequency = this.midiToFrequency(midiNote);
+                    
+                    const oscillator = this.audioContext.createOscillator();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.value = frequency;
+                    oscillator.connect(this.gainNode);
+                    oscillator.start();
+                    
+                    return oscillator;
+                });
+
+                // Fade in
+                this.gainNode.gain.setValueAtTime(0, this.audioContext.currentTime);
+                this.gainNode.gain.linearRampToValueAtTime(0.15, this.audioContext.currentTime + 0.05);
+            }
+
+            stop(immediate = false) {
+                if (!this.isPlaying) {
+                    return;
+                }
+
+                // Clear any existing stop timeout
+                if (this.stopTimeout) {
+                    clearTimeout(this.stopTimeout);
+                    this.stopTimeout = null;
+                }
+
+                const stopDelay = immediate ? 0 : 400; // Minimum 0.4s duration
+
+                this.stopTimeout = setTimeout(() => {
+                    if (this.gainNode && this.audioContext) {
+                        // Fade out
+                        const fadeTime = 0.05;
+                        this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, this.audioContext.currentTime);
+                        this.gainNode.gain.linearRampToValueAtTime(0, this.audioContext.currentTime + fadeTime);
+
+                        // Stop oscillators after fade out
+                        setTimeout(() => {
+                            this.oscillators.forEach(osc => {
+                                try {
+                                    osc.stop();
+                                } catch (e) {
+                                    // Oscillator may already be stopped
+                                }
+                            });
+                            this.oscillators = [];
+                            this.isPlaying = false;
+                        }, fadeTime * 1000);
+                    }
+                }, stopDelay);
+            }
+        }
+
+        // Main application
+        const canvas = document.getElementById('visualization');
+        const chordHeader = document.getElementById('chord-header');
+        const visualizer = new ScaleDegreeVisualizer(canvas, chordHeader);
+        const detector = new PitchDetector();
+        const polyphonicDetector = new PolyphonicDetector();
+        const synthesizer = new RootNoteSynthesizer();
+        
+        const rootNoteSelect = document.getElementById('root-note');
+        const timeWindowSlider = document.getElementById('time-window');
+        const timeValueSpan = document.getElementById('time-value');
+        const statusDiv = document.getElementById('status');
+        const playRootBtn = document.getElementById('play-root-btn');
+        const chordRunwayToggle = document.getElementById('chord-runway-toggle');
+        const fixedOctaveToggle = document.getElementById('fixed-octave-toggle');
+        const transposeUpBtn = document.getElementById('transpose-up');
+        const transposeDownBtn = document.getElementById('transpose-down');
+        const transposeValue = document.getElementById('transpose-value');
+        
+        let lastDetectionTime = 0;
+        let lastChordDetectionTime = 0;
+        const detectionInterval = 50; // Detect every 50ms for better responsiveness
+        const chordDetectionInterval = 150; // Detect chords every 150ms (increased for stability)
+        
+        let currentTranspose = 0;
+        
+        // Root note change handler
+        rootNoteSelect.addEventListener('change', (e) => {
+            visualizer.setRootNote(e.target.value);
+        });
+        
+        // Time window slider handler
+        timeWindowSlider.addEventListener('input', (e) => {
+            const value = parseInt(e.target.value);
+            timeValueSpan.textContent = `${value}s`;
+            visualizer.setWindowDuration(value * 1000);
+        });
+        
+        // Chord runway toggle handler
+        chordRunwayToggle.addEventListener('change', (e) => {
+            visualizer.showChordRunway = e.target.checked;
+        });
+        
+        // Fixed octave mode toggle handler
+        fixedOctaveToggle.addEventListener('change', (e) => {
+            visualizer.fixedOctaveMode = e.target.checked;
+        });
+        
+        // Transpose handlers
+        transposeUpBtn.addEventListener('click', () => {
+            currentTranspose++;
+            if (currentTranspose > 11) currentTranspose = 11; // Max +11 semitones
+            transposeValue.textContent = currentTranspose > 0 ? `+${currentTranspose}` : currentTranspose;
+            visualizer.setTranspose(currentTranspose);
+        });
+        
+        transposeDownBtn.addEventListener('click', () => {
+            currentTranspose--;
+            if (currentTranspose < -11) currentTranspose = -11; // Max -11 semitones
+            transposeValue.textContent = currentTranspose > 0 ? `+${currentTranspose}` : currentTranspose;
+            visualizer.setTranspose(currentTranspose);
+        });
+        
+        // Auto-start microphone on load
+        async function init() {
+            const success = await detector.start(polyphonicDetector);
+            if (success) {
+                statusDiv.textContent = 'Listening...';
+                statusDiv.classList.add('detecting');
+                detectLoop();
+            } else {
+                statusDiv.textContent = 'Microphone access denied';
+            }
+        }
+        
+        function detectLoop() {
+            const now = Date.now();
+            
+            // Single note detection (unchanged YIN algorithm)
+            if (now - lastDetectionTime >= detectionInterval) {
+                const noteData = detector.getStableNote();
+                if (noteData) {
+                    visualizer.addOrUpdateNote(noteData);
+                    
+                    // Update cursor with raw frequency for real-time display
+                    visualizer.cursorFrequency = noteData.frequency;
+                    
+                    if (noteData.isNew) {
+                        const midiNote = visualizer.frequencyToMidi(noteData.frequency);
+                        const noteName = visualizer.midiToNoteName(midiNote);
+                        statusDiv.textContent = `Detecting: ${noteName} (${noteData.frequency.toFixed(1)} Hz)`;
+                    }
+                } else {
+                    visualizer.cursorFrequency = null;
+                    statusDiv.textContent = 'Listening...';
+                }
+                lastDetectionTime = now;
+            }
+            
+            // Chord detection (separate FFT-based polyphonic detection)
+            if (now - lastChordDetectionTime >= chordDetectionInterval) {
+                const fftNotes = polyphonicDetector.detectChord();
+                visualizer.updateChordDetection(fftNotes);
+                lastChordDetectionTime = now;
+            }
+            
+            requestAnimationFrame(detectLoop);
+        }
+        
+        // Start visualization loop
+        visualizer.draw();
+        
+        // Play button handlers
+        playRootBtn.addEventListener('mousedown', () => {
+            playRootBtn.classList.add('playing');
+            synthesizer.play(rootNoteSelect.value);
+        });
+
+        playRootBtn.addEventListener('mouseup', () => {
+            playRootBtn.classList.remove('playing');
+            synthesizer.stop();
+        });
+
+        playRootBtn.addEventListener('mouseleave', () => {
+            if (playRootBtn.classList.contains('playing')) {
+                playRootBtn.classList.remove('playing');
+                synthesizer.stop();
+            }
+        });
+
+        // Touch support for mobile
+        playRootBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            playRootBtn.classList.add('playing');
+            synthesizer.play(rootNoteSelect.value);
+        });
+
+        playRootBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            playRootBtn.classList.remove('playing');
+            synthesizer.stop();
+        });
+
+        // Initialize microphone
+        init();
+    </script>
+</body>
+</html>
